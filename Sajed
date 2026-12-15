@@ -1,0 +1,630 @@
+-- الحقوق: ساجد العراقي
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+
+local LP = Players.LocalPlayer
+local PGui = LP:WaitForChild("PlayerGui")
+local Cam = workspace.CurrentCamera
+
+pcall(function()
+ local old = PGui:FindFirstChild("SajidFastHub")
+ if old then old:Destroy() end
+end)
+
+local S = {
+ RoleESP = false,
+ WeaponESP = false,
+ AimMurder = false,
+ AimSheriff = false,
+ AutoCoins = false,
+ LevelBoost = false, -- يضبط الحركة على 18 بدون إظهار الرقم أو ذكر السرعة
+ InfJump = false,
+ AntiVoid = false,
+ Fly = false,
+ FlySpeed = 50,
+ NoClip = false,
+ FullBright = false,
+ Invis = false,
+ Dodge = false,
+ KillAll = false,
+ SavedCF = nil,
+ SafeCF = nil,
+}
+
+local OrigLight = {
+ B = Lighting.Brightness,
+ T = Lighting.ClockTime,
+ G = Lighting.GlobalShadows,
+}
+
+local tKill, tCoin, kIdx = 0, 0, 1
+local dodgeDir = nil
+local dodgeTimer = 0
+local lastJump = 0
+local lastPos = nil
+local stuckAcc = 0
+
+local function getRole(plr)
+ local char = plr.Character
+ local bp = plr:FindFirstChildOfClass("Backpack")
+ local function scan(box)
+  if not box then return nil end
+  for _, v in ipairs(box:GetChildren()) do
+   if v:IsA("Tool") then
+    local n = string.lower(v.Name)
+    if string.find(n, "knife") or string.find(n, "blade") or string.find(n, "dagger") then
+     return "murder"
+    elseif string.find(n, "gun") or string.find(n, "revolver") or string.find(n, "pistol") then
+     return "sheriff"
+    end
+   end
+  end
+ end
+ if scan(char) == "murder" or scan(bp) == "murder" then
+  return "قاتل", Color3.fromRGB(255, 50, 50), "murder"
+ elseif scan(char) == "sheriff" or scan(bp) == "sheriff" then
+  return "شريف", Color3.fromRGB(50, 140, 255), "sheriff"
+ end
+ return "بريء", Color3.fromRGB(60, 220, 110), "innocent"
+end
+
+local function getWeaponsText(plr)
+ local list, seen = {}, {}
+ for _, box in ipairs({plr.Character, plr:FindFirstChildOfClass("Backpack")}) do
+  if box then
+   for _, v in ipairs(box:GetChildren()) do
+    if v:IsA("Tool") then
+     local n = string.lower(v.Name)
+     if not string.find(n, "coin") and not string.find(n, "emote") and not seen[v.Name] then
+      seen[v.Name] = true
+      table.insert(list, v.Name)
+     end
+    end
+   end
+  end
+ end
+ return table.concat(list, ", ")
+end
+
+local function clearRoleESP()
+ for _, plr in ipairs(Players:GetPlayers()) do
+  if plr.Character then
+   local h = plr.Character:FindFirstChild("S_HL")
+   if h then h:Destroy() end
+   local head = plr.Character:FindFirstChild("Head")
+   local tg = head and head:FindFirstChild("S_RTG")
+   if tg then tg:Destroy() end
+  end
+ end
+end
+
+local function updateRoleESP()
+ for _, plr in ipairs(Players:GetPlayers()) do
+  if plr ~= LP and plr.Character then
+   local char = plr.Character
+   local head = char:FindFirstChild("Head")
+   local txtRole, col = getRole(plr)
+
+   local h = char:FindFirstChild("S_HL")
+   if not h then
+    h = Instance.new("Highlight")
+    h.Name = "S_HL"
+    h.FillTransparency = 0.5
+    h.Parent = char
+   end
+   h.FillColor = col
+   h.OutlineColor = col
+
+   if head then
+    local tg = head:FindFirstChild("S_RTG")
+    if not tg then
+     tg = Instance.new("BillboardGui")
+     tg.Name = "S_RTG"
+     tg.Size = UDim2.new(0, 115, 0, 26)
+     tg.StudsOffset = Vector3.new(0, 2.2, 0)
+     tg.AlwaysOnTop = true
+     tg.Parent = head
+
+     local lb = Instance.new("TextLabel")
+     lb.Name = "L"
+     lb.Size = UDim2.new(1, 0, 1, 0)
+     lb.BackgroundTransparency = 1
+     lb.TextScaled = true
+     lb.Font = Enum.Font.GothamBold
+     lb.Parent = tg
+    end
+    local lb = tg:FindFirstChild("L")
+    if lb then
+     lb.Text = txtRole
+     lb.TextColor3 = col
+    end
+   end
+  end
+ end
+end
+
+local function clearWeaponESP()
+ for _, plr in ipairs(Players:GetPlayers()) do
+  if plr.Character then
+   local head = plr.Character:FindFirstChild("Head")
+   local tg = head and head:FindFirstChild("S_WTG")
+   if tg then tg:Destroy() end
+  end
+ end
+end
+
+local function updateWeaponESP()
+ for _, plr in ipairs(Players:GetPlayers()) do
+  if plr ~= LP and plr.Character then
+   local head = plr.Character:FindFirstChild("Head")
+   if head then
+    local wText = getWeaponsText(plr)
+    local tg = head:FindFirstChild("S_WTG")
+    if wText ~= "" then
+     if not tg then
+      tg = Instance.new("BillboardGui")
+      tg.Name = "S_WTG"
+      tg.Size = UDim2.new(0, 145, 0, 24)
+      tg.StudsOffset = Vector3.new(0, 3.3, 0)
+      tg.AlwaysOnTop = true
+      tg.Parent = head
+
+      local lb = Instance.new("TextLabel")
+      lb.Name = "L"
+      lb.Size = UDim2.new(1, 0, 1, 0)
+      lb.BackgroundTransparency = 1
+      lb.TextColor3 = Color3.fromRGB(255, 215, 50)
+      lb.TextScaled = true
+      lb.Font = Enum.Font.GothamBold
+      lb.Parent = tg
+     end
+     local lb = tg:FindFirstChild("L")
+     if lb then lb.Text = wText end
+    elseif tg then
+     tg:Destroy()
+    end
+   end
+  end
+ end
+end
+
+local function getRoleTarget(targetKey)
+ local myRoot = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+ local best, bestD = nil, math.huge
+ for _, plr in ipairs(Players:GetPlayers()) do
+  if plr ~= LP and plr.Character then
+   local _, _, k = getRole(plr)
+   if k == targetKey then
+    local p = plr.Character:FindFirstChild("HumanoidRootPart") or plr.Character:FindFirstChild("Head")
+    if p then
+     local d = myRoot and (myRoot.Position - p.Position).Magnitude or 0
+     if d < bestD then
+      bestD = d
+      best = p
+     end
+    end
+   end
+  end
+ end
+ return best
+end
+
+local function isBlocked(origin, dir, dist, char)
+ local rp = RaycastParams.new()
+ rp.FilterType = Enum.RaycastFilterType.Exclude
+ local ex = {}
+ if char then table.insert(ex, char) end
+ for _, p in ipairs(Players:GetPlayers()) do
+  if p.Character then table.insert(ex, p.Character) end
+ end
+ rp.FilterDescendantsInstances = ex
+ return workspace:Raycast(origin + Vector3.new(0, 0.8, 0), dir * dist, rp) ~= nil
+end
+
+local function pickDodge(char, hrp, mp)
+ local origin = hrp.Position
+ local away = Vector3.new(1, 0, 0)
+ if mp then
+  local d = Vector3.new(origin.X - mp.Position.X, 0, origin.Z - mp.Position.Z)
+  if d.Magnitude > 0.1 then away = d.Unit end
+ end
+ local right = Vector3.new(-away.Z, 0, away.X)
+ local list = {
+  (away * 0.65 + right * 0.75).Unit,
+  (away * 0.65 - right * 0.75).Unit,
+  right,
+  -right,
+  away,
+  (-away * 0.25 + right * 0.96).Unit,
+  (-away * 0.25 - right * 0.96).Unit,
+ }
+ for _, dir in ipairs(list) do
+  if not isBlocked(origin, dir, 4.5, char) then
+   return dir
+  end
+ end
+ return right
+end
+
+local function tpBehindRole(targetKey)
+ local myRoot = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+ local p = getRoleTarget(targetKey)
+ if myRoot and p then
+  myRoot.CFrame = p.CFrame * CFrame.new(0, 0, 4)
+ end
+end
+
+local function grabDroppedGun()
+ local myRoot = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+ if not myRoot then return end
+ for _, obj in ipairs(workspace:GetChildren()) do
+  if obj:IsA("BasePart") or obj:IsA("Tool") then
+   local n = string.lower(obj.Name)
+   if n == "gun" or n == "revolver" or n == "gunhandle" then
+    local cf = obj:IsA("BasePart") and obj.CFrame or (obj:FindFirstChild("Handle") and obj.Handle.CFrame)
+    if cf then
+     myRoot.CFrame = cf + Vector3.new(0, 2, 0)
+     return
+    end
+   end
+  end
+ end
+end
+
+local function getNearestCoin()
+ local myRoot = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+ if not myRoot then return nil end
+ local best, bestD = nil, math.huge
+ for _, obj in ipairs(workspace:GetChildren()) do
+  if obj:IsA("BasePart") and string.find(string.lower(obj.Name), "coin") then
+   local d = (myRoot.Position - obj.Position).Magnitude
+   if d < bestD then
+    bestD = d
+    best = obj
+   end
+  end
+ end
+ return best
+end
+
+local function findKnife()
+ for _, box in ipairs({LP.Character, LP:FindFirstChildOfClass("Backpack")}) do
+  if box then
+   for _, t in ipairs(box:GetChildren()) do
+    if t:IsA("Tool") then
+     local n = string.lower(t.Name)
+     if string.find(n, "knife") or string.find(n, "blade") or string.find(n, "dagger") then
+      return t
+     end
+    end
+   end
+  end
+ end
+end
+
+local function setInvis(on)
+ local char = LP.Character
+ if not char then return end
+ for _, p in ipairs(char:GetDescendants()) do
+  if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
+   p.LocalTransparencyModifier = on and 1 or 0
+  elseif p:IsA("Decal") then
+   p.Transparency = on and 1 or 0
+  end
+ end
+end
+
+local bv, bg
+local function stopFly()
+ if bv then bv:Destroy() bv = nil end
+ if bg then bg:Destroy() bg = nil end
+end
+
+local function startFly()
+ local hrp = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+ if not hrp then return end
+ stopFly()
+ bv = Instance.new("BodyVelocity")
+ bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+ bv.Velocity = Vector3.zero
+ bv.Parent = hrp
+
+ bg = Instance.new("BodyGyro")
+ bg.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+ bg.P = 9e4
+ bg.CFrame = hrp.CFrame
+ bg.Parent = hrp
+end
+
+UserInputService.JumpRequest:Connect(function()
+ if S.InfJump and LP.Character then
+  local hum = LP.Character:FindFirstChildOfClass("Humanoid")
+  if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+ end
+end)
+
+-- الواجهة
+local gui = Instance.new("ScreenGui")
+gui.Name = "SajidFastHub"
+gui.ResetOnSpawn = false
+gui.Parent = PGui
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 245, 0, 300)
+frame.Position = UDim2.new(0.5, -122, 0.16, 0)
+frame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
+frame.Active = true
+frame.Draggable = true
+frame.Parent = gui
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 8)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -64, 0, 30)
+title.Position = UDim2.new(0, 8, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "ساجد العراقي"
+title.TextColor3 = Color3.fromRGB(0, 220, 150)
+title.TextSize = 14
+title.Font = Enum.Font.GothamBold
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = frame
+
+local hideBtn = Instance.new("TextButton")
+hideBtn.Size = UDim2.new(0, 24, 0, 22)
+hideBtn.Position = UDim2.new(1, -54, 0, 4)
+hideBtn.BackgroundColor3 = Color3.fromRGB(45, 52, 68)
+hideBtn.Text = "-"
+hideBtn.TextColor3 = Color3.new(1, 1, 1)
+hideBtn.Font = Enum.Font.GothamBold
+hideBtn.Parent = frame
+Instance.new("UICorner", hideBtn).CornerRadius = UDim.new(0, 5)
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 24, 0, 22)
+closeBtn.Position = UDim2.new(1, -28, 0, 4)
+closeBtn.BackgroundColor3 = Color3.fromRGB(175, 45, 55)
+closeBtn.Text = "X"
+closeBtn.TextColor3 = Color3.new(1, 1, 1)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.Parent = frame
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 5)
+
+local showBtn = Instance.new("TextButton")
+showBtn.Size = UDim2.new(0, 120, 0, 32)
+showBtn.Position = UDim2.new(0, 12, 0.5, -16)
+showBtn.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
+showBtn.Text = "إظهار ساجد العراقي"
+showBtn.TextColor3 = Color3.fromRGB(0, 220, 150)
+showBtn.TextSize = 12
+showBtn.Font = Enum.Font.GothamBold
+showBtn.Visible = false
+showBtn.Active = true
+showBtn.Draggable = true
+showBtn.Parent = gui
+Instance.new("UICorner", showBtn).CornerRadius = UDim.new(0, 8)
+
+local scroll = Instance.new("ScrollingFrame")
+scroll.Size = UDim2.new(1, -12, 1, -38)
+scroll.Position = UDim2.new(0, 6, 0, 34)
+scroll.BackgroundTransparency = 1
+scroll.ScrollBarThickness = 4
+scroll.CanvasSize = UDim2.new(0, 0, 0, 740)
+scroll.Parent = frame
+
+local layout = Instance.new("UIListLayout", scroll)
+layout.Padding = UDim.new(0, 6)
+layout.Changed:Connect(function()
+ scroll.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 14)
+end)
+
+local function addToggle(txt, cb)
+ local st = false
+ local b = Instance.new("TextButton")
+ b.Size = UDim2.new(1, -4, 0, 32)
+ b.BackgroundColor3 = Color3.fromRGB(35, 40, 52)
+ b.Text = txt .. ": معطل"
+ b.TextColor3 = Color3.new(1, 1, 1)
+ b.TextSize = 12
+ b.Font = Enum.Font.GothamBold
+ b.Parent = scroll
+ Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+
+ b.MouseButton1Click:Connect(function()
+  st = not st
+  b.Text = txt .. ": " .. (st and "مفعل" or "معطل")
+  b.BackgroundColor3 = st and Color3.fromRGB(0, 150, 105) or Color3.fromRGB(35, 40, 52)
+  cb(st)
+ end)
+end
+
+local function addAction(txt, cb)
+ local b = Instance.new("TextButton")
+ b.Size = UDim2.new(1, -4, 0, 32)
+ b.BackgroundColor3 = Color3.fromRGB(45, 52, 68)
+ b.Text = txt
+ b.TextColor3 = Color3.new(1, 1, 1)
+ b.TextSize = 12
+ b.Font = Enum.Font.GothamBold
+ b.Parent = scroll
+ Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+ b.MouseButton1Click:Connect(cb)
+end
+
+addToggle("كشف الأدوار", function(v) S.RoleESP = v if not v then clearRoleESP() end end)
+addToggle("كشف أسلحة اللاعبين", function(v) S.WeaponESP = v if not v then clearWeaponESP() end end)
+addToggle("ايمبوت القاتل", function(v) S.AimMurder = v if v then S.AimSheriff = false end end)
+addToggle("ايمبوت الشريف", function(v) S.AimSheriff = v if v then S.AimMurder = false end end)
+addToggle("تجميع كوينز تلقائي", function(v) S.AutoCoins = v end)
+addToggle("رفع مستوى لعبك", function(v) S.LevelBoost = v end)
+addToggle("اختفاء", function(v) S.Invis = v setInvis(v) end)
+addToggle("مراوغة تلقائية", function(v)
+ S.Dodge = v
+ dodgeDir = nil
+ dodgeTimer = 0
+ stuckAcc = 0
+ lastPos = nil
+end)
+addToggle("قتل الجميع", function(v) S.KillAll = v end)
+addToggle("قفز لا نهائي", function(v) S.InfJump = v end)
+addToggle("منع السقوط من الماب", function(v) S.AntiVoid = v end)
+addToggle("طيران (Fly)", function(v) S.Fly = v if v then startFly() else stopFly() end end)
+addToggle("اختراق الجدران (NoClip)", function(v) S.NoClip = v end)
+addToggle("إضاءة كاملة (FullBright)", function(v)
+ S.FullBright = v
+ if v then
+  Lighting.Brightness = 3
+  Lighting.ClockTime = 14
+  Lighting.GlobalShadows = false
+ else
+  Lighting.Brightness = OrigLight.B
+  Lighting.ClockTime = OrigLight.T
+  Lighting.GlobalShadows = OrigLight.G
+ end
+end)
+
+addAction("التقاط المسدس الساقط", grabDroppedGun)
+addAction("الانتقال خلف القاتل", function() tpBehindRole("murder") end)
+addAction("الانتقال خلف الشريف", function() tpBehindRole("sheriff") end)
+addAction("حفظ الموقع الحالي", function()
+ local hrp = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+ if hrp then S.SavedCF = hrp.CFrame end
+end)
+addAction("الانتقال للموقع المحفوظ", function()
+ local hrp = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+ if hrp and S.SavedCF then hrp.CFrame = S.SavedCF end
+end)
+
+RunService.RenderStepped:Connect(function(dt)
+ local char = LP.Character
+ local hum = char and char:FindFirstChildOfClass("Humanoid")
+ local hrp = char and char:FindFirstChild("HumanoidRootPart")
+
+ if S.RoleESP then updateRoleESP() end
+ if S.WeaponESP then updateWeaponESP() end
+ if S.Invis then setInvis(true) end
+ if hum and S.LevelBoost then hum.WalkSpeed = 18 end
+
+ if hrp and hum and hum.FloorMaterial ~= Enum.Material.Air then
+  S.SafeCF = hrp.CFrame
+ end
+ if S.AntiVoid and hrp and S.SafeCF and hrp.Position.Y < -35 then
+  hrp.CFrame = S.SafeCF + Vector3.new(0, 3, 0)
+ end
+
+ if S.Dodge and hrp and hum then
+  local mp = getRoleTarget("murder")
+  local dist = mp and (hrp.Position - mp.Position).Magnitude or 999
+  local aimedAt = false
+  if mp and dist < 34 and dist > 0.5 then
+   local toMe = (hrp.Position - mp.Position).Unit
+   aimedAt = mp.CFrame.LookVector:Dot(toMe) > 0.85
+  end
+
+  if (mp and dist < 24) or aimedAt then
+   if lastPos and (hrp.Position - lastPos).Magnitude < 0.3 then
+    stuckAcc += dt
+   else
+    stuckAcc = 0
+   end
+   lastPos = hrp.Position
+
+dodgeTimer -= dt
+   if not dodgeDir or dodgeTimer <= 0 or stuckAcc > 0.15 or isBlocked(hrp.Position, dodgeDir, 2.8, char) then
+    dodgeDir = pickDodge(char, hrp, mp)
+    dodgeTimer = aimedAt and 0.16 or 0.25
+    stuckAcc = 0
+    if aimedAt and (os.clock() - lastJump) > 0.55 and hum.FloorMaterial ~= Enum.Material.Air then
+     lastJump = os.clock()
+     hum:ChangeState(Enum.HumanoidStateType.Jumping)
+    end
+   end
+
+   if dodgeDir then
+    hum:Move(dodgeDir, false)
+   end
+  else
+   dodgeDir = nil
+   dodgeTimer = 0
+   stuckAcc = 0
+   lastPos = nil
+  end
+ end
+
+ if S.KillAll and hrp and hum then
+  tKill += dt
+  local knife = findKnife()
+  if knife and tKill >= 0.25 then
+   tKill = 0
+   if knife.Parent ~= char then hum:EquipTool(knife) end
+   local targets = {}
+   for _, plr in ipairs(Players:GetPlayers()) do
+    if plr ~= LP and plr.Character then
+     local th = plr.Character:FindFirstChildOfClass("Humanoid")
+     local tr = plr.Character:FindFirstChild("HumanoidRootPart")
+     if th and th.Health > 0 and tr then table.insert(targets, tr) end
+    end
+   end
+   if #targets > 0 then
+    if kIdx > #targets then kIdx = 1 end
+    local tr = targets[kIdx]
+    kIdx += 1
+    hrp.CFrame = tr.CFrame * CFrame.new(0, 0, 2.5)
+    pcall(function() knife:Activate() end)
+   end
+  end
+ end
+
+ if S.AutoCoins and hrp then
+  tCoin += dt
+  if tCoin >= 0.35 then
+   tCoin = 0
+   local c = getNearestCoin()
+   if c then hrp.CFrame = c.CFrame end
+  end
+ end
+
+ if S.AimMurder and Cam then
+  local p = getRoleTarget("murder")
+  if p then Cam.CFrame = CFrame.lookAt(Cam.CFrame.Position, p.Position) end
+ elseif S.AimSheriff and Cam then
+  local p = getRoleTarget("sheriff")
+  if p then Cam.CFrame = CFrame.lookAt(Cam.CFrame.Position, p.Position) end
+ end
+
+ if S.Fly and hrp and hum and bv and bg then
+  local up = 0
+  if UserInputService:IsKeyDown(Enum.KeyCode.Space) then up += 1 end
+  if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then up -= 1 end
+  bv.Velocity = (hum.MoveDirection + Vector3.new(0, up, 0)) * S.FlySpeed
+  bg.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + Cam.CFrame.LookVector)
+ end
+
+ if S.NoClip and char then
+  for _, part in ipairs(char:GetDescendants()) do
+   if part:IsA("BasePart") then part.CanCollide = false end
+  end
+ end
+end)
+
+hideBtn.MouseButton1Click:Connect(function()
+ frame.Visible = false
+ showBtn.Visible = true
+end)
+
+showBtn.MouseButton1Click:Connect(function()
+ frame.Visible = true
+ showBtn.Visible = false
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+ S.Fly = false
+ S.Invis = false
+ setInvis(false)
+ stopFly()
+ clearRoleESP()
+ clearWeaponESP()
+ gui:Destroy()
+end)
